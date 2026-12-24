@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://*.supabase.co https://api.soniox.com https://api.anthropic.com; media-src blob:; object-src 'none'; base-uri 'none'">
+  <title>회의기록</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <form id="login" hidden>
+    <h1>회의기록</h1>
+    <p>같은 아이디로 로그인하면 어느 PC에서나 내 기록이 보여요.</p>
+    <label>이메일 <input type="email" name="email" autocomplete="username" required></label>
+    <label>비밀번호 (8자 이상) <input type="password" name="password" autocomplete="current-password" minlength="8" required></label>
+    <p id="login-error" class="error" role="alert"></p>
+    <button class="primary" value="signIn">로그인</button>
+    <button value="signUp">처음이에요 (회원가입)</button>
+  </form>
+
+  <div id="app" hidden>
+    <header>
+      <h1>회의기록</h1>
+      <span id="email" class="muted"></span>
+      <button id="open-settings">설정</button>
+      <button id="sign-out">로그아웃</button>
+    </header>
+    <section id="recorder" aria-label="녹음"></section>
+    <main>
+      <nav id="list" aria-label="녹음 목록"></nav>
+      <article id="detail">
+        <div id="detail-head"></div>
+        <div id="player"></div>
+        <div id="detail-body"></div>
+      </article>
+    </main>
+  </div>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>설정</h2>
+      <label>Soniox API 키 (받아쓰기) <input type="password" name="soniox" autocomplete="off"></label>
+      <label>Claude API 키 (정리) <input type="password" name="claude" autocomplete="off"></label>
+      <p class="muted">키는 이 브라우저에만 저장돼요. 다른 PC에서는 한 번 더 넣어야 하고, 로그아웃하면 지워져요.</p>
+      <label>자주 쓰는 단어 (쉼표로 구분) <textarea name="terms" rows="3" placeholder="DGCC, HART, conductivity"></textarea></label>
+      <label class="check"><input type="checkbox" name="autoStop"> 10분 동안 말소리가 없으면 녹음 끝내기</label>
+      <div class="row"><button value="save" class="primary">저장</button><button value="cancel" formnovalidate>취소</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="ask">
+    <form method="dialog">
+      <h2></h2>
+      <p class="muted"></p>
+      <input name="text" autocomplete="off">
+      <div class="row"><button value="ok" class="primary"></button><button value="cancel">취소</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status" hidden></div>
+
+  <script src="vendor/supabase-2.121.0.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

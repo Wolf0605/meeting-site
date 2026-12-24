@@ -1,0 +1,50 @@
+// Supabase: 로그인, 기록(meetings 표), 음성 파일(recordings 보관함). 누가 무엇을 볼 수 있는지는 schema.sql이 정한다.
+import { ApiError } from "./api.js";
+import { SUPABASE_KEY, SUPABASE_URL } from "./config.js";
+
+const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const meetings = () => client.from("meetings");
+const recordings = () => client.storage.from("recordings");
+
+function unwrap({ data, error }) {
+  if (!error) return data;
+  const known = {
+    "Invalid login credentials": "이메일이나 비밀번호가 맞지 않아요.",
+    "User already registered": "이미 가입한 이메일이에요. '로그인'을 눌러 주세요.",
+    "Signups not allowed for this instance": "지금은 새로 가입할 수 없어요.",
+  }[error.message];
+  if (known) throw new ApiError(known);
+  if (/fetch|network/i.test(error.message)) throw new ApiError("인터넷 연결이 끊겨 끝내지 못했어요.", 0, true);
+  throw new ApiError(`저장소 오류: ${error.message}`);
+}
+
+export const onUserChange = (callback) =>
+  // 콜백 안에서 바로 저장소를 부르면 멈출 수 있어 한 박자 늦춘다.
+  client.auth.onAuthStateChange((_, session) => setTimeout(() => callback(session?.user ?? null)));
+export const signIn = async (email, password) => unwrap(await client.auth.signInWithPassword({ email, password }));
+export const signUp = async (email, password) => unwrap(await client.auth.signUp({ email, password }));
+export const signOut = () => client.auth.signOut({ scope: "local" });
+export const saveTerms = async (terms) => unwrap(await client.auth.updateUser({ data: { terms } })).user;
+
+export const listMeetings = async () => unwrap(await meetings()
+  .select("id,title,kind,started_at,duration_ms,status").order("started_at", { ascending: false }));
+export const getMeeting = async (id) => unwrap(await meetings().select().eq("id", id).maybeSingle());
+export const updateMeeting = async (id, changes) => unwrap(await meetings().update(changes).eq("id", id).select().single());
+
+/** 음성을 올리고 기록을 만든다. 중간에 끊겨 다시 불러도 두 번 만들어지지 않는다. */
+export async function addMeeting(recording, audio) {
+  const path = `${recording.userId}/${recording.id}.${recording.extension}`;
+  const { error } = await recordings().upload(path, audio, { contentType: recording.mimeType.split(";")[0] });
+  if (error && !/exists/i.test(error.message)) unwrap({ error });
+  unwrap(await meetings().upsert({
+    id: recording.id, title: recording.title, kind: recording.kind, started_at: recording.startedAt,
+    duration_ms: recording.durationMs, audio_path: path,
+  }, { ignoreDuplicates: true }));
+}
+
+export const downloadAudio = async (meeting) => unwrap(await recordings().download(meeting.audio_path));
+
+export async function deleteMeeting(meeting) {
+  unwrap(await recordings().remove([meeting.audio_path]));
+  unwrap(await meetings().delete().eq("id", meeting.id));
+}
