@@ -8,6 +8,11 @@ import * as store from "./store.js";
 
 const $ = (id) => document.getElementById(id);
 const BLOCK_MS = 300_000;
+const KIND_MENU = {
+  MEETING: { icon: "users", note: "결정된 것과 할 일을 정리해요" },
+  LECTURE: { icon: "book-open", note: "핵심 내용과 개념을 정리해요" },
+  CONVERSATION: { icon: "message-circle", note: "주고받은 이야기를 정리해요" },
+};
 
 let user = null;
 let meetings = [];
@@ -28,6 +33,15 @@ function h(tag, props, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children.flat().filter((child) => child != null && child !== false));
   return node;
+}
+
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  svg.append(document.createElementNS(svg.namespaceURI, "use"));
+  svg.firstChild.setAttribute("href", `vendor/icons.svg#${name}`);
+  return svg;
 }
 
 let toastTimer;
@@ -73,7 +87,7 @@ const setPending = (id, isPending) =>
 
 // ---------- 로그인 ----------
 
-$("login").onsubmit = async (event) => {
+$("login").querySelector("form").onsubmit = async (event) => {
   event.preventDefault();
   const form = event.target;
   $("login-error").textContent = "";
@@ -143,22 +157,28 @@ async function renderRecorder() {
   const waiting = (await listLocal()).filter((item) => item.userId === user.id).length;
   if (recording) return;
   document.body.classList.remove("recording");
-  $("recorder").replaceChildren(h("div", {},
-    h("h2", {}, "새 녹음"),
-    h("div", { className: "kinds" }, Object.entries(KINDS).map(([kind, { label }]) =>
-      h("button", { onclick: () => record(kind) }, h("span", { className: "dot" }), label))),
+  $("recorder").hidden = true;
+  $("new").disabled = false;
+  renderEmpty();
+  $("alerts").replaceChildren(...[
     !settings().soniox && h("p", { className: "muted" }, "설정에 Soniox API 키를 넣어야 받아쓰기가 돼요."),
     waiting > 0 && h("p", { className: "error" }, `아직 올리지 못한 녹음이 ${waiting}개 있어요. 이 브라우저에 안전하게 있어요.`),
-    waiting > 0 && h("button", { onclick: uploadLocal }, "다시 올리기")));
+    waiting > 0 && h("button", { onclick: uploadLocal }, "다시 올리기"),
+  ].filter(Boolean));
 }
 
+$("kinds").append(...Object.entries(KIND_MENU).map(([kind, { icon: name, note }]) =>
+  h("button", { onclick: () => record(kind) },
+    h("span", { className: "tile" }, icon(name)),
+    h("span", {}, h("strong", {}, `${KINDS[kind].label} 녹음`), h("span", { className: "muted" }, note)))));
+
 async function record(kind) {
-  $("recorder").querySelectorAll("button").forEach((button) => (button.disabled = true));
+  $("new").disabled = true;
   loaded?.audio?.pause();
   const now = new Date();
   const title = `${KINDS[kind].label} ${dateText(now).replace(/^\d+년 /, "")}`;
-  const clock = h("div", { className: "clock", role: "timer" }, "0:00");
-  const meter = h("meter", { min: -70, max: -10, value: -70, title: "마이크 소리 크기" });
+  const clock = h("span", { className: "clock", role: "timer" }, "0:00");
+  const wave = h("div", { className: "wave", title: "마이크 소리 크기" }, Array.from({ length: 22 }, () => h("i")));
   try {
     recording = await startRecording(
       { id: crypto.randomUUID(), userId: user.id, kind, title, startedAt: now.toISOString() },
@@ -166,7 +186,8 @@ async function record(kind) {
         autoStop: settings().autoStop,
         onTick: ({ elapsedMs, level }) => {
           clock.textContent = clockText(elapsedMs);
-          meter.value = level;
+          wave.append(wave.firstChild);
+          wave.lastChild.style.height = `${Math.min(100, Math.max(12, (level + 70) / 0.6))}%`;
         },
       },
     );
@@ -177,19 +198,20 @@ async function record(kind) {
     }[error.name] ?? `녹음을 시작하지 못했어요. (${error.message})`);
     return renderRecorder();
   }
-  const box = h("div", {},
-    h("h2", {}, h("span", { className: "dot" }), `${KINDS[kind].label} 녹음 중`), clock, meter,
-    h("div", { className: "row" },
-      h("button", {
-        onclick: ({ target }) => {
-          recording.togglePause();
-          target.textContent = box.classList.toggle("paused") ? "계속 녹음" : "일시정지";
-        },
-      }, "일시정지"),
-      h("button", { className: "primary", onclick: () => recording.stop() }, "종료")),
-    h("p", { className: "muted" }, "이 창을 닫거나 PC가 잠들면 녹음이 멈춰요."));
+  recording.label = KINDS[kind].label;
   document.body.classList.add("recording");
-  $("recorder").replaceChildren(box);
+  $("recorder").classList.remove("paused");
+  $("recorder").replaceChildren(
+    h("span", { className: "dot" }), clock, wave,
+    h("button", {
+      onclick: ({ target }) => {
+        recording.togglePause();
+        target.textContent = $("recorder").classList.toggle("paused") ? "계속 녹음" : "일시정지";
+      },
+    }, "일시정지"),
+    h("button", { className: "stop", onclick: () => recording.stop() }, icon("square"), "종료"));
+  $("recorder").hidden = false;
+  show(null);
 
   const reason = await recording.done;
   recording = null;
@@ -346,7 +368,7 @@ async function select(id) {
 
 function show(meeting) {
   selected = meeting;
-  openParts = new Set(["summary-1"]);
+  openParts = new Set(Array.from({ length: 9 }, (_, i) => `summary-${i + 1}`)); // 정리는 펼쳐 두고, 긴 받아쓴 글만 접어 둔다
   document.body.classList.toggle("showing-detail", !!meeting);
   unloadAudio();
   render();
@@ -382,9 +404,10 @@ function renderList() {
     const date = dateText(meeting.started_at).replace(/^\d+년 /, "");
     const status = statusText(meeting);
     return h("button", { ariaCurrent: String(meeting.id === selected?.id), onclick: () => select(meeting.id) },
-      meeting.title,
-      h("span", { className: "muted" }, `${day === "이전" ? date : date.replace(/^.*일 /, "")} · ${clockText(meeting.duration_ms)}`),
-      status && h("span", { className: `status ${meeting.status === "FAILED" ? "failed" : ""}` }, status));
+      icon(KIND_MENU[meeting.kind].icon),
+      h("span", {}, h("span", { className: "name" }, meeting.title),
+        h("span", { className: "muted" }, `${day === "이전" ? date : date.replace(/^.*일 /, "")} · ${clockText(meeting.duration_ms)}`),
+        status && h("span", { className: `status ${meeting.status === "FAILED" ? "failed" : ""}` }, status)));
   };
   $("list").replaceChildren(...[...Map.groupBy(found, (meeting) => dayLabel(meeting.started_at))]
     .flatMap(([day, group]) => [h("h3", {}, day), ...group.map((meeting) => item(meeting, day))]));
@@ -396,16 +419,21 @@ function renderList() {
 $("back").onclick = () => document.body.classList.remove("showing-detail");
 
 for (const tab of $("tabs").children) tab.onclick = () => {
-  $("panes").dataset.tab = tab.value;
+  $("detail").dataset.tab = tab.value;
   for (const other of $("tabs").children) other.ariaPressed = String(other === tab);
 };
+
+function renderEmpty() {
+  const [title, note] = recording ? [`${recording.label}를 녹음하고 있어요`, "이 창을 닫거나 PC가 잠들면 녹음이 멈춰요."]
+    : meetings.length ? ["무엇을 다시 볼까요?", "노트 목록에서 하나를 고르면 정리와 받아쓴 글이 나란히 보여요."]
+    : ["첫 녹음을 남겨 보세요", "왼쪽 위 ‘녹음 시작’을 누르면 말한 내용이 글과 정리로 남아요."];
+  $("empty").replaceChildren(h("h2", {}, title), h("p", { className: "muted" }, note));
+}
 
 function renderDetail() {
   $("detail").hidden = !selected;
   $("empty").hidden = !!selected;
-  $("empty").textContent = meetings.length
-    ? "왼쪽에서 녹음을 고르면 받아쓴 글과 정리가 나란히 보여요."
-    : "왼쪽 위에서 회의, 강의, 대화 중 하나를 누르면 녹음이 시작돼요.";
+  renderEmpty();
   if (!selected) return;
 
   const meeting = selected;
@@ -413,17 +441,20 @@ function renderDetail() {
   const progress = running.get(meeting.id);
   const isDone = meeting.status === "COMPLETED";
   $("title").textContent = meeting.title;
-  $("meta").textContent = `${label} · ${dateText(meeting.started_at)} · ${clockText(meeting.duration_ms)}`;
+  $("meta").replaceChildren(...[
+    [KIND_MENU[meeting.kind].icon, label], ["calendar", dateText(meeting.started_at)], ["clock", clockText(meeting.duration_ms)],
+  ].map(([name, text]) => h("span", {}, icon(name), text)));
   $("export-summary").disabled = !meeting.summary;
   $("export-transcript").disabled = !meeting.segments.length;
   $("delete").disabled = !!progress;
 
   $("notice").hidden = isDone && !progress;
+  $("notice").classList.toggle("busy", !!progress);
   $("notice").replaceChildren(...(progress ? [`${progress}…`] : isDone ? [] : unfinishedView(meeting, recordName)));
-  $("tabs").hidden = $("panes").hidden = !isDone;
-  $("transcript-tab").textContent = recordName;
-  $("transcript").replaceChildren(h("h3", {}, recordName), ...transcriptView(meeting));
-  $("summary").replaceChildren(h("h3", {}, "Claude 정리"), ...summaryView(meeting, !!progress));
+  $("transcript-tab").textContent = $("transcript-title").textContent = recordName;
+  $("transcript").replaceChildren(...(isDone ? transcriptView(meeting)
+    : [h("p", { className: "muted" }, "받아쓰기가 끝나면 여기에 나와요. 녹음은 지금도 들을 수 있어요.")]));
+  $("summary").replaceChildren(...(isDone ? summaryView(meeting, !!progress) : []));
   renderPlayer();
   markNow();
 }
@@ -456,16 +487,21 @@ const styled = (text) => text.split(/(\*\*.+?\*\*|\[확인 필요[^\]]*\])/).fil
   return part.startsWith("[확인 필요") ? h("mark", {}, part) : part;
 });
 
+const taskTable = (items) => h("table", {},
+  h("tr", {}, ["누가", "무엇을", "언제까지"].map((name) => h("th", { scope: "col" }, name))),
+  items.map(({ task }) => h("tr", {}, [task.who, task.what, task.due].map((text) => h("td", {}, styled(text))))));
+
 function summaryView(meeting, busy) {
   const hasKey = !!settings().claude;
   const sections = summarySections(meeting);
   return [
     meeting.summary && !sections.length && h("p", { className: "plain" }, styled(meeting.summary)),
-    ...sections.map(({ id, title, items }) => fold(`summary-${id}`, `${id}. ${title}`, items.map(({ text, details, task }) => {
-      if (task) return h("div", { className: "item" }, h("div", {}, styled(task.what)), h("div", { className: "muted" }, `${task.who} · ${task.due}`));
-      if (!details.length) return h("ul", {}, h("li", {}, styled(text)));
-      return h("div", { className: "item" }, h("strong", {}, styled(text)), h("ul", {}, details.map((line) => h("li", {}, styled(line)))));
-    }))),
+    ...sections.map(({ id, title, items }) => fold(`summary-${id}`, title, [
+      items.some(({ task }) => task) && taskTable(items.filter(({ task }) => task)),
+      ...items.filter(({ task }) => !task).map(({ text, details }) => (details.length
+        ? h("div", { className: "item" }, h("strong", {}, styled(text)), h("ul", {}, details.map((line) => h("li", {}, styled(line)))))
+        : h("ul", {}, h("li", {}, styled(text))))),
+    ])),
     meeting.summary_error && h("p", { className: "error" }, meeting.summary_error),
     !hasKey && !meeting.summary && h("p", { className: "muted" }, "설정에 Claude API 키를 넣으면 정리할 수 있어요."),
     hasKey && !busy && meeting.segments.length > 0 && h("button", { className: "again", onclick: () => summarizeMeeting(meeting.id) },
@@ -478,9 +514,7 @@ function transcriptView(meeting) {
   if (!meeting.segments.length) return [h("p", { className: "muted" }, "녹음에서 말소리를 찾지 못했어요.")];
   const speakers = [...new Set(meeting.segments.map(({ speaker }) => speaker))];
   const row = ({ speaker, startMs, text }) => {
-    const node = h("div", { className: "segment" },
-      h("span", { className: `avatar speaker-${speakers.indexOf(speaker) % 6}`, ariaHidden: "true" },
-        meeting.speaker_names[speaker]?.[0] ?? (speaker || "?")),
+    const node = h("div", { className: `segment speaker-${speakers.indexOf(speaker) % 6}` },
       h("div", { className: "who" },
         h("button", { className: "link name", title: "이름 바꾸기", onclick: () => renameSpeaker(meeting, speaker) }, displayName(meeting, speaker)),
         h("button", { className: "link", title: "여기부터 재생", onclick: () => play(startMs / 1000) }, clockText(startMs))),
@@ -497,12 +531,14 @@ function transcriptView(meeting) {
 
 // ---------- ⋯ 메뉴 ----------
 
-$("menu").onbeforetoggle = () => {
-  const { bottom, right } = $("menu-button").getBoundingClientRect();
-  $("menu").style.top = `${bottom + 6}px`;
-  $("menu").style.right = `${innerWidth - right}px`;
-};
-$("menu").onclick = () => $("menu").hidePopover();
+for (const [menu, button, side] of [["menu", "menu-button", "right"], ["kinds", "new", "left"]]) {
+  $(menu).onbeforetoggle = () => {
+    const box = $(button).getBoundingClientRect();
+    $(menu).style.top = `${box.bottom + 6}px`;
+    $(menu).style[side] = `${side === "left" ? box.left : innerWidth - box.right}px`;
+  };
+  $(menu).onclick = () => $(menu).hidePopover();
+}
 
 const exportText = (content, name) =>
   saveFile(new Blob([content(selected)], { type: "text/markdown" }), `${selected.title} ${name}.md`);
@@ -610,6 +646,7 @@ function renderPlayer() {
   $("play").disabled = !!loaded && !audio;
   $("seek").max = total;
   if (!isSeeking) $("seek").value = audio?.currentTime ?? 0;
+  $("seek").style.setProperty("--done", `${($("seek").value / total) * 100}%`);
   $("time").textContent = loaded && !audio ? "불러오는 중…" : `${clockText($("seek").value * 1000)} / ${clockText(total * 1000)}`;
 }
 

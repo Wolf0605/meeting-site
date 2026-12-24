@@ -7,83 +7,95 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://*.supabase.co https://api.soniox.com https://api.anthropic.com; media-src blob:; object-src 'none'; base-uri 'none'">
   <title>회의기록</title>
   <link rel="icon" href="icon.svg">
+  <meta name="theme-color" content="#f5f4f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#232220" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <form id="login" hidden>
-    <h1>회의기록</h1>
-    <p>같은 아이디로 로그인하면 어느 PC에서나 내 기록이 보여요.</p>
-    <label>이메일 <input type="email" name="email" autocomplete="username" required></label>
-    <label>비밀번호 (8자 이상) <input type="password" name="password" autocomplete="current-password" minlength="8" required></label>
-    <p id="login-error" class="error" role="alert"></p>
-    <button class="primary" value="signIn">로그인</button>
-    <button value="signUp">처음이에요 (회원가입)</button>
-  </form>
+  <div id="login" hidden>
+    <form>
+      <img src="icon.svg" alt="" width="52" height="52">
+      <h1>회의기록</h1>
+      <p class="muted">같은 아이디로 로그인하면 어느 PC에서나 내 기록이 보여요.</p>
+      <label>이메일 <input type="email" name="email" autocomplete="username" required></label>
+      <label>비밀번호 (8자 이상) <input type="password" name="password" autocomplete="current-password" minlength="8" required></label>
+      <p id="login-error" class="error" role="alert"></p>
+      <button class="primary" value="signIn">로그인</button>
+      <button value="signUp">처음이에요 (회원가입)</button>
+    </form>
+  </div>
 
   <div id="app" hidden>
     <aside id="sidebar">
-      <h1>회의기록</h1>
-      <section id="recorder" aria-label="녹음"></section>
-      <input type="search" id="search" placeholder="제목, 받아쓴 글, 정리에서 찾기" aria-label="녹음 찾기">
+      <h1><img src="icon.svg" alt="" width="28" height="28">회의기록</h1>
+      <button id="new" class="primary" popovertarget="kinds"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#radio"/></svg>녹음 시작<svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#chevron-down"/></svg></button>
+      <div id="kinds" class="menu" popover></div>
+      <div id="alerts"></div>
+      <label id="search-box"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#search"/></svg><input type="search" id="search" placeholder="제목, 내용으로 찾기" aria-label="녹음 찾기"></label>
       <nav id="list" aria-label="녹음 목록"></nav>
       <div id="account">
         <span id="email" class="muted"></span>
-        <button id="open-settings">설정</button>
-        <button id="sign-out">로그아웃</button>
+        <button id="open-settings"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#sliders-horizontal"/></svg>설정</button>
+        <button id="sign-out"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#log-out"/></svg>로그아웃</button>
       </div>
     </aside>
 
     <main>
-      <p id="empty" class="muted"></p>
+      <div id="empty"></div>
       <article id="detail" hidden>
-        <button id="back">← 목록</button>
-        <div id="detail-head">
-          <div>
-            <h2 id="title"></h2>
-            <p id="meta" class="muted"></p>
+        <header id="detail-head">
+          <button id="back"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#chevron-left"/></svg>노트 목록</button>
+          <h2 id="title"></h2>
+          <button id="menu-button" popovertarget="menu" aria-label="더 보기"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#ellipsis"/></svg></button>
+          <div id="menu" class="menu" popover>
+            <button id="export-summary"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#file-text"/></svg>Claude 정리 내보내기</button>
+            <button id="export-transcript"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#download"/></svg>받아쓴 글 내보내기</button>
+            <button id="export-audio"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#audio-lines"/></svg>음성 파일 내보내기</button>
+            <button id="rename"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#pencil"/></svg>제목 변경</button>
+            <button id="delete" class="error"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#trash-2"/></svg>삭제</button>
           </div>
-          <button id="menu-button" popovertarget="menu" aria-label="더 보기">⋯</button>
-          <div id="menu" popover>
-            <button id="export-summary">Claude 정리 내보내기</button>
-            <button id="export-transcript">받아쓴 글 내보내기</button>
-            <button id="export-audio">음성 파일 내보내기</button>
-            <button id="rename">제목 변경</button>
-            <button id="delete" class="error">삭제</button>
-          </div>
-        </div>
-        <div id="player">
-          <button id="play" class="primary"></button>
-          <input type="range" id="seek" min="0" step="0.1" value="0" aria-label="재생 위치">
-          <span id="time"></span>
-          <select id="speed" aria-label="재생 속도">
-            <option value="1">1배속</option>
-            <option value="1.25">1.25배속</option>
-            <option value="1.5">1.5배속</option>
-            <option value="2">2배속</option>
-          </select>
-        </div>
-        <div id="notice" role="status"></div>
+          <div id="meta"></div>
+        </header>
         <div id="tabs">
           <button value="summary" aria-pressed="true">Claude 정리</button>
           <button value="transcript" id="transcript-tab" aria-pressed="false"></button>
         </div>
-        <div id="panes" data-tab="summary">
-          <section id="transcript"></section>
-          <section id="summary"></section>
+        <div id="document">
+          <div id="notice" role="status"></div>
+          <section id="summary" aria-label="Claude 정리"></section>
         </div>
+        <aside id="panel">
+          <h3 id="transcript-title"></h3>
+          <section id="transcript"></section>
+          <div id="player">
+            <button id="play" class="primary"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#play"/></svg><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#pause"/></svg></button>
+            <input type="range" id="seek" min="0" step="0.1" value="0" aria-label="재생 위치">
+            <span id="time"></span>
+            <select id="speed" aria-label="재생 속도">
+              <option value="1">1배속</option>
+              <option value="1.25">1.25배속</option>
+              <option value="1.5">1.5배속</option>
+              <option value="2">2배속</option>
+            </select>
+          </div>
+        </aside>
       </article>
     </main>
+
+    <section id="recorder" aria-label="녹음" hidden></section>
   </div>
 
   <dialog id="settings">
     <form method="dialog">
-      <h2>설정</h2>
+      <div>
+        <h2>설정</h2>
+        <p class="muted">키는 이 브라우저에만 저장돼요. 다른 PC에서는 한 번 더 넣어야 하고, 로그아웃하면 지워져요.</p>
+      </div>
       <label>Soniox API 키 (받아쓰기) <input type="password" name="soniox" autocomplete="off"></label>
       <label>Claude API 키 (정리) <input type="password" name="claude" autocomplete="off"></label>
-      <p class="muted">키는 이 브라우저에만 저장돼요. 다른 PC에서는 한 번 더 넣어야 하고, 로그아웃하면 지워져요.</p>
       <label>자주 쓰는 단어 (쉼표로 구분) <textarea name="terms" rows="3" placeholder="DGCC, HART, conductivity"></textarea></label>
-      <label class="check"><input type="checkbox" name="autoStop"> 10분 동안 말소리가 없으면 녹음 끝내기</label>
-      <div class="row"><button value="save" class="primary">저장</button><button value="cancel" formnovalidate>취소</button></div>
+      <label class="check">10분 동안 말소리가 없으면 녹음 끝내기 <input type="checkbox" name="autoStop"></label>
+      <div class="row"><button value="cancel" formnovalidate>취소</button><button value="save" class="primary">저장</button></div>
     </form>
   </dialog>
 
@@ -92,7 +104,7 @@
       <h2></h2>
       <p class="muted"></p>
       <input name="text" autocomplete="off">
-      <div class="row"><button value="ok" class="primary"></button><button value="cancel">취소</button></div>
+      <div class="row"><button value="cancel" formnovalidate>취소</button><button value="ok" class="primary"></button></div>
     </form>
   </dialog>
 
