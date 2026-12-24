@@ -28,6 +28,8 @@ export const saveTerms = async (terms) => unwrap(await client.auth.updateUser({ 
 
 export const listMeetings = async () => unwrap(await meetings()
   .select("id,title,kind,started_at,duration_ms,status").order("started_at", { ascending: false }));
+/** 검색에 쓸 받아쓴 글과 정리 */
+export const listTexts = async () => unwrap(await meetings().select("id,summary,segments"));
 export const getMeeting = async (id) => unwrap(await meetings().select().eq("id", id).maybeSingle());
 export const updateMeeting = async (id, changes) => unwrap(await meetings().update(changes).eq("id", id).select().single());
 

@@ -1,7 +1,7 @@
 // 실행: node --test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SilenceDetector, buildSegments, claudeRequest, clockText, dateText, summarySections, transcriptText } from "./logic.js";
+import { SilenceDetector, buildSegments, claudeRequest, clockText, dateText, dayLabel, summarySections, transcriptText } from "./logic.js";
 
 const meeting = (extra) => ({
   title: "주간 회의", kind: "MEETING", started_at: new Date(2026, 11, 24, 19, 5).toISOString(), duration_ms: 3_700_000,
@@ -14,6 +14,13 @@ test("시각과 날짜", () => {
   assert.equal(clockText(3_700_000), "1:01:40");
   assert.equal(dateText(new Date(2026, 11, 24, 0, 5)), "2026년 12월 24일 오전 12:05");
   assert.equal(dateText(new Date(2026, 11, 24, 19, 51)), "2026년 12월 24일 오후 7:51");
+});
+
+test("오늘, 어제, 이전으로 나눈다", () => {
+  const now = new Date(2026, 11, 24, 0, 30);
+  assert.equal(dayLabel(new Date(2026, 11, 24, 0, 1), now), "오늘");
+  assert.equal(dayLabel(new Date(2026, 11, 23, 23, 59), now), "어제");
+  assert.equal(dayLabel(new Date(2026, 11, 22, 23, 59), now), "이전");
 });
 
 test("토큰을 화자별 문단으로 묶는다", () => {

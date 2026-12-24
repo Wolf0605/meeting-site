@@ -34,6 +34,13 @@ export function dateText(value) {
   return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${clock}`;
 }
 
+/** 목록을 묶는 이름 */
+export function dayLabel(value, now = Date.now()) {
+  const midnight = (time) => new Date(time).setHours(0, 0, 0, 0);
+  const days = Math.round((midnight(now) - midnight(value)) / 86_400_000);
+  return days <= 0 ? "오늘" : days === 1 ? "어제" : "이전";
+}
+
 export const displayName = (meeting, speaker) =>
   meeting.speaker_names[speaker] || (speaker ? `화자 ${speaker}` : "화자");
 
