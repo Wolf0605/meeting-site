@@ -106,10 +106,13 @@ input:not([type="checkbox"], [type="range"]), textarea {
 #login a { display: flex; align-items: center; justify-self: center; gap: 4px; color: var(--muted); font-size: 14px; text-decoration: none; }
 
 /* 왼쪽: 녹음 시작, 찾기, 노트 목록 */
-#app { --side-width: 288px; display: grid; grid-template: minmax(0, 1fr) / var(--side-width) minmax(0, 1fr); height: 100dvh; }
-#sidebar { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 20px 14px 12px; background: var(--side); border-right: 1px solid var(--line); }
+#app { --side-width: 288px; display: grid; grid-template: minmax(0, 1fr) / var(--side-width) minmax(0, 1fr); height: 100dvh; transition: grid-template-columns 0.2s; }
+#sidebar { display: flex; flex-direction: column; position: relative; gap: 14px; min-height: 0; padding: 20px 14px 12px; background: var(--side); border-right: 1px solid var(--line); }
 #sidebar h1 { padding-inline: 6px; font: 600 20px/1.3 Hahmlet, serif; }
 #sidebar h1 a { display: flex; align-items: center; gap: 9px; color: inherit; text-decoration: none; }
+#fold-list { position: absolute; top: 14px; right: 10px; width: 40px; padding: 0; border: 0; background: none; color: var(--muted); }
+#fold-list:hover { background: light-dark(#eceae6, #2c2b29); }
+#fold-list span { display: none; }
 #sidebar img { border-radius: 7px; box-shadow: 0 0 0 1px light-dark(transparent, #58372e); }
 #new { justify-content: flex-start; min-height: 46px; padding-inline: 16px 14px; border-radius: 12px; font-size: 16px; }
 #new .icon:last-child { margin-left: auto; }
@@ -158,10 +161,11 @@ main { min-width: 0; min-height: 0; }
 
 #detail {
   display: grid;
-  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1.12fr) minmax(0, 1fr);
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 47.2%;
   grid-template-areas: "head panel" "tabs panel" "document panel";
   height: 100%;
   padding: 14px 14px 14px 0;
+  transition: grid-template-columns 0.2s;
 }
 #detail-head { grid-area: head; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; padding: 18px 32px 0 40px; }
 #back { display: none; }
@@ -184,7 +188,9 @@ main { min-width: 0; min-height: 0; }
 @keyframes spin { to { rotate: 1turn; } }
 
 #panel { grid-area: panel; display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 20px; background: var(--card); overflow: hidden; }
-#transcript-title { padding: 16px 22px 14px; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 600; }
+#fold-transcript { justify-content: space-between; width: 100%; min-height: 52px; padding: 0 18px 0 22px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; font-size: 15px; font-weight: 600; }
+#fold-transcript:hover { background: var(--chip); }
+#fold-transcript .icon { rotate: 180deg; }
 #transcript { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 10px 24px; }
 #transcript > p { padding: 6px 12px; }
 
@@ -265,13 +271,38 @@ dialog p:empty { display: none; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
-@media (min-width: 1140px) { #transcript-tab { display: none; } }
+/* 접으면 제목만 세로 띠로 남는다. 띠의 어디를 눌러도 다시 펴진다. */
+.folds-list #fold-list, .folds-transcript #fold-transcript { flex-direction: column-reverse; justify-content: flex-end; gap: 14px; width: 100%; height: 100%; padding: 16px 0; border: 0; border-radius: 0; font-size: 15px; font-weight: 600; }
+.folds-list #fold-list span, .folds-transcript #fold-transcript span { writing-mode: vertical-rl; letter-spacing: 0.1em; }
+
+@media (min-width: 1140px) {
+  #transcript-tab { display: none; }
+  /* 받아쓴 글을 접으면 제목과 재생 버튼만 남긴다 */
+  .folds-transcript #detail { grid-template-columns: minmax(0, 1fr) 56px; }
+  .folds-transcript #document > * { max-width: 920px; }
+  .folds-transcript #panel h3 { flex: 1; }
+  .folds-transcript #fold-transcript .icon { rotate: none; }
+  .folds-transcript :is(#transcript, #no-audio, #seek, #time, #speed) { display: none; }
+  .folds-transcript #player { margin: 0 auto 7px; padding: 0; border: 0; }
+}
+
+/* 노트 목록을 접으면 녹음 버튼만 남긴다 */
+@media (min-width: 801px) {
+  .folds-list #app { --side-width: 56px; }
+  .folds-list #sidebar { gap: 0; padding: 20px 0 0; }
+  .folds-list #sidebar > :not(#fold-list, #new, .menu) { display: none; }
+  .folds-list #fold-list { position: static; flex: 1; }
+  .folds-list #fold-list span { display: block; }
+  .folds-list #fold-list .icon { rotate: 180deg; }
+  .folds-list #new { order: -1; align-self: center; justify-content: center; gap: 0; width: 42px; min-height: 42px; padding: 0; border-radius: 50%; font-size: 0; }
+  .folds-list #new .icon:last-child { display: none; }
+}
 
 /* 나란히 놓기에 좁으면 탭으로 바꾸고, 재생 막대는 아래에 둔다 */
 @media (max-width: 1139px) {
   #detail { grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas: "head" "tabs" "document" "player"; padding: 0; }
   #panel { display: contents; }
-  #transcript-title { display: none; }
+  #panel h3 { display: none; }
   #transcript { grid-area: document; padding: 14px 28px 32px; }
   #player { grid-area: player; justify-self: center; width: min(640px, 100% - 28px); margin: 0 0 14px; }
   #no-audio { grid-area: player; }
@@ -282,6 +313,7 @@ dialog p:empty { display: none; }
 @media (max-width: 800px) {
   #app { --side-width: 0px; grid-template-columns: minmax(0, 1fr); }
   #sidebar { border: 0; }
+  #fold-list { display: none; }
   .recording #sidebar { padding-bottom: 90px; }
   main, .showing-detail #sidebar { display: none; }
   .showing-detail main { display: block; }

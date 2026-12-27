@@ -445,6 +445,21 @@ function renderList() {
 
 $("back").onclick = () => document.body.classList.remove("showing-detail");
 
+// 노트 목록과 받아쓴 글은 옆으로 접을 수 있다. 다음에 열 때도 그대로 둔다.
+for (const name of ["list", "transcript"]) {
+  const button = $(`fold-${name}`);
+  const fold = (folded) => {
+    document.body.classList.toggle(`folds-${name}`, folded);
+    button.ariaExpanded = String(!folded);
+  };
+  fold(localStorage.getItem(`folds-${name}`) === "true");
+  button.onclick = () => {
+    const folded = !document.body.classList.contains(`folds-${name}`);
+    localStorage.setItem(`folds-${name}`, folded);
+    fold(folded);
+  };
+}
+
 for (const tab of $("tabs").children) tab.onclick = () => {
   $("detail").dataset.tab = tab.value;
   for (const other of $("tabs").children) other.ariaPressed = String(other === tab);

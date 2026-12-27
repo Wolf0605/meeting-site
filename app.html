@@ -26,6 +26,7 @@
   <div id="app" hidden>
     <aside id="sidebar">
       <h1><a href="./" title="처음 화면"><img src="icon.svg" alt="" width="28" height="28">회의기록</a></h1>
+      <button id="fold-list" title="노트 목록 접기, 펴기"><span>노트 목록</span><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#chevron-left"/></svg></button>
       <button id="new" class="primary" popovertarget="kinds"><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#radio"/></svg>녹음 시작<svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#chevron-down"/></svg></button>
       <div id="kinds" class="menu" popover></div>
       <div id="alerts"></div>
@@ -63,7 +64,7 @@
           <section id="summary" aria-label="Claude 정리"></section>
         </div>
         <aside id="panel">
-          <h3 id="transcript-title"></h3>
+          <h3><button id="fold-transcript" title="접기, 펴기"><span id="transcript-title"></span><svg class="icon" aria-hidden="true"><use href="vendor/icons.svg#chevron-left"/></svg></button></h3>
           <section id="transcript"></section>
           <p id="no-audio" class="muted" hidden>음성은 녹음한 기기에 있어요.</p>
           <div id="player">
