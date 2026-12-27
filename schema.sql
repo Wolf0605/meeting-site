@@ -112,3 +112,36 @@ revoke all on table public.api_keys from anon, authenticated;
 grant select, insert, update, delete on table public.api_keys to authenticated;
 create policy "own keys" on public.api_keys for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
+-- 한 사람당 저장 한도: 기록 1,000개, 음성 합계 300MB. unlimited_users에 넣은 사람은 한도가 없다. 한 번만 실행한다.
+create schema private;
+grant usage on schema private to authenticated;
+
+create table private.unlimited_users (user_id uuid primary key references auth.users on delete cascade);
+alter table private.unlimited_users enable row level security;
+
+create function private.limit_meetings() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if (select count(*) from public.meetings where user_id = new.user_id) >= 1000
+    and not exists (select from private.unlimited_users where user_id = new.user_id) then
+    raise exception '기록은 한 사람당 1,000개까지 저장할 수 있어요. 오래된 기록을 지워 주세요.';
+  end if;
+  return new;
+end $$;
+create trigger meeting_limit before insert on public.meetings
+  for each row execute function private.limit_meetings();
+
+-- 올리기 전에는 새 파일의 크기를 알 수 없어, 이미 올린 양이 300MB보다 적으면 한 개를 더 받는다.
+create function private.has_audio_room() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select from private.unlimited_users where user_id = (select auth.uid()))
+    or (select coalesce(sum((metadata->>'size')::bigint), 0) < 300 * 1024 * 1024 from storage.objects
+      where bucket_id = 'recordings' and (storage.foldername(name))[1] = (select auth.uid())::text);
+$$;
+
+revoke execute on function private.limit_meetings(), private.has_audio_room() from public;
+grant execute on function private.has_audio_room() to authenticated;
+
+alter policy "own recordings: add" on storage.objects
+  with check (bucket_id = 'recordings' and (storage.foldername(name))[1] = (select auth.uid())::text and (select private.has_audio_room()));

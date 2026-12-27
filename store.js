@@ -48,6 +48,7 @@ export const updateMeeting = async (id, changes) => unwrap(await meetings().upda
 export async function addMeeting(recording, audio) {
   const path = `${recording.userId}/${recording.id}.${recording.extension}`;
   const { error } = await recordings().upload(path, audio, { contentType: recording.mimeType.split(";")[0] });
+  if (/row-level security/i.test(error?.message)) throw new ApiError("서버에 음성을 둘 공간(한 사람당 300MB)이 다 찼어요. 오래된 기록을 지운 뒤 다시 올려 주세요.");
   if (error && !/exists/i.test(error.message)) unwrap({ error });
   unwrap(await meetings().upsert({
     id: recording.id, title: recording.title, kind: recording.kind, started_at: recording.startedAt,

@@ -313,9 +313,11 @@ async function transcribe(id) {
   return change(id, { segments, status: "COMPLETED", error_message: null });
 }
 
+const isOnSoniox = (meeting) => !!(meeting.remote_file_id || meeting.remote_transcription_id);
+
 /** 지운 것을 확인한 뒤에만 표시를 없앤다. 못 지웠으면 다음에 열 때 다시 지운다. */
 async function cleanUp(meeting) {
-  if (!meeting.remote_file_id && !meeting.remote_transcription_id) return;
+  if (!isOnSoniox(meeting)) return;
   await deleteFromSoniox(settings().soniox, meeting.remote_transcription_id, meeting.remote_file_id);
   await change(meeting.id, { remote_file_id: null, remote_transcription_id: null });
 }
@@ -354,6 +356,7 @@ function finishMeeting(id) {
         }
       }
       if (meeting.segments.length && settings().claude && !meeting.summary && !meeting.summary_error) await summarizeMeeting(id);
+      if (isOnSoniox(meeting)) setProgress(id, "Soniox에서 음성을 지우는 중이에요");
       await withRetry(() => cleanUp(meeting));
       setPending(id, false);
     } finally {
@@ -491,9 +494,10 @@ function renderDetail() {
   $("export-audio").disabled = !meeting.audio_path;
   $("delete").disabled = !!progress;
 
-  $("notice").hidden = isDone && !progress;
+  const isLeft = isDone && isOnSoniox(meeting);
+  $("notice").hidden = isDone && !progress && !isLeft;
   $("notice").classList.toggle("busy", !!progress);
-  $("notice").replaceChildren(...(progress ? [`${progress}…`] : isDone ? [] : unfinishedView(meeting, recordName)));
+  $("notice").replaceChildren(...(progress ? [`${progress}…`] : isLeft ? leftoverView(meeting) : isDone ? [] : unfinishedView(meeting, recordName)));
   $("transcript-tab").textContent = $("transcript-title").textContent = recordName;
   $("transcript").replaceChildren(...(isDone ? transcriptView(meeting)
     : [h("p", { className: "muted" }, "받아쓰기가 끝나면 여기에 나와요. 녹음은 지금도 들을 수 있어요.")]));
@@ -501,6 +505,11 @@ function renderDetail() {
   renderPlayer();
   markNow();
 }
+
+/** 받아쓰기는 끝났는데 Soniox에 음성이나 글이 남아 있을 때 */
+const leftoverView = (meeting) => [
+  "받아쓰려고 Soniox에 보낸 음성이 아직 지워지지 않았어요.",
+  h("button", { onclick: () => cleanUp(meeting) }, "지금 지우기")];
 
 function unfinishedView(meeting, recordName) {
   const resume = async () => {
@@ -510,7 +519,8 @@ function unfinishedView(meeting, recordName) {
   };
   if (meeting.status === "FAILED") return [
     h("p", { className: "error" }, meeting.error_message),
-    h("button", { className: "primary", onclick: resume }, "다시 시도")];
+    isOnSoniox(meeting) && h("p", { className: "muted" }, "Soniox에 보낸 음성이 남아 있어요. 다시 시도해서 끝나거나 이 기록을 지우면 같이 지워져요."),
+    h("button", { className: "primary", onclick: resume }, "다시 시도")].filter(Boolean);
   if (!settings().soniox) return ["설정에 Soniox API 키를 넣으면 받아쓰기를 시작할 수 있어요."];
   return [
     h("p", {}, `아직 ${recordName}이 없어요. 다른 PC에서 받아쓰는 중이면 조금 기다려 주세요.`),
@@ -609,7 +619,12 @@ $("delete").onclick = async () => {
   const meeting = selected;
   const note = "로그인한 폰, 맥, PC 모두에서 음성과 글이 지워지고, 되돌릴 수 없어요. 녹음한 폰의 음성도 지워져요.";
   if (await ask(`"${meeting.title}"을 지울까요?`, note, "삭제") === null) return;
-  if (settings().soniox) await cleanUp(meeting).catch(() => {});
+  try {
+    await cleanUp(meeting);
+  } catch (error) {
+    const left = `Soniox에 보낸 음성을 지우지 못했어요. ${error.message} 그래도 지우면 Soniox에 남은 음성은 Soniox 콘솔에서 직접 지워야 해요.`;
+    if (await ask("그래도 기록을 지울까요?", left, "그래도 삭제") === null) return;
+  }
   await store.deleteMeeting(meeting);
   setPending(meeting.id, false);
   show(null);
