@@ -87,21 +87,19 @@ const setPending = (id, isPending) =>
 
 // ---------- 로그인 ----------
 
-$("login").querySelector("form").onsubmit = async (event) => {
-  event.preventDefault();
-  const form = event.target;
+$("sign-in").onclick = async () => {
   $("login-error").textContent = "";
-  const buttons = form.querySelectorAll("button");
-  buttons.forEach((button) => (button.disabled = true));
+  $("sign-in").disabled = true;
   try {
-    await store[event.submitter.value](form.email.value, form.password.value);
-    form.reset();
+    await store.signIn();
   } catch (error) {
     $("login-error").textContent = error.message;
-  } finally {
-    buttons.forEach((button) => (button.disabled = false));
+    $("sign-in").disabled = false;
   }
 };
+store.signInProblem().then((problem) => ($("login-error").textContent = problem ?? ""));
+// 구글 화면에서 뒤로 가기로 돌아오면 버튼을 다시 누를 수 있게 한다.
+addEventListener("pageshow", () => ($("sign-in").disabled = false));
 
 $("sign-out").onclick = async () => {
   if (recording) return toast("녹음을 먼저 끝내 주세요.");
@@ -127,8 +125,9 @@ store.onUserChange(async (next) => {
   read("pending", []).forEach(finishMeeting);
 });
 
-// 다른 PC에서 바뀐 것을 창으로 돌아올 때 가져온다.
+// 다른 기기에서 바뀐 것을 창으로 돌아올 때, 그리고 열어 둔 동안 1분마다 가져온다.
 addEventListener("focus", () => user && refresh());
+setInterval(() => user && !document.hidden && refresh().catch(() => {}), 60_000);
 addEventListener("online", () => user && uploadLocal());
 
 // ---------- 설정 ----------
@@ -446,6 +445,7 @@ function renderDetail() {
   ].map(([name, text]) => h("span", {}, icon(name), text)));
   $("export-summary").disabled = !meeting.summary;
   $("export-transcript").disabled = !meeting.segments.length;
+  $("export-audio").disabled = !meeting.audio_path;
   $("delete").disabled = !!progress;
 
   $("notice").hidden = isDone && !progress;
@@ -517,7 +517,9 @@ function transcriptView(meeting) {
     const node = h("div", { className: `segment speaker-${speakers.indexOf(speaker) % 6}` },
       h("div", { className: "who" },
         h("button", { className: "link name", title: "이름 바꾸기", onclick: () => renameSpeaker(meeting, speaker) }, displayName(meeting, speaker)),
-        h("button", { className: "link", title: "여기부터 재생", onclick: () => play(startMs / 1000) }, clockText(startMs))),
+        meeting.audio_path
+          ? h("button", { className: "link", title: "여기부터 재생", onclick: () => play(startMs / 1000) }, clockText(startMs))
+          : h("span", { className: "muted" }, clockText(startMs))),
       h("p", {}, text));
     segmentNodes.push({ start: startMs / 1000, node });
     return node;
@@ -562,7 +564,7 @@ async function renameSpeaker(meeting, speaker) {
 
 $("delete").onclick = async () => {
   const meeting = selected;
-  const note = "음성과 글이 모든 PC에서 지워지고, 되돌릴 수 없어요.";
+  const note = "로그인한 폰, 맥, PC 모두에서 음성과 글이 지워지고, 되돌릴 수 없어요. 녹음한 폰의 음성도 지워져요.";
   if (await ask(`"${meeting.title}"을 지울까요?`, note, "삭제") === null) return;
   if (settings().soniox) await cleanUp(meeting).catch(() => {});
   await store.deleteMeeting(meeting);
@@ -638,6 +640,9 @@ $("seek").onchange = async () => {
 
 function renderPlayer() {
   if (!selected) return;
+  // 폰이나 맥 앱에서 녹음한 기록은 글만 올라와 있을 수 있다.
+  $("player").hidden = !selected.audio_path;
+  $("no-audio").hidden = !!selected.audio_path;
   const audio = loaded?.audio;
   const total = audio?.duration ?? selected.duration_ms / 1000;
   const isPlaying = !!audio && !audio.paused;

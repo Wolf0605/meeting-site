@@ -42,3 +42,60 @@ create policy "own recordings: add" on storage.objects for insert to authenticat
   with check (bucket_id = 'recordings' and (storage.foldername(name))[1] = (select auth.uid())::text);
 create policy "own recordings: remove" on storage.objects for delete to authenticated
   using (bucket_id = 'recordings' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- ---------- 아래는 2026-12-25에 더한 것: 폰·맥 앱과 연동 ----------
+
+-- 앱(iPhone, 맥, 안드로이드)과 웹의 기록을 같게 맞추려고 schema.sql에 더하는 것. 한 번만 실행한다.
+
+-- 앱은 처음에 글만 올린다. 음성은 사용자가 켰을 때만 올라간다.
+alter table public.meetings alter column audio_path drop not null;
+
+-- 제목·글·정리를 마지막으로 고친 시각. 기기끼리 다르면 더 늦은 쪽이 남는다.
+alter table public.meetings
+  add column updated_at timestamptz not null default date_trunc('milliseconds', now());
+
+-- 지운 기록의 번호. 다른 기기에서도 지우고, 다시 올라오지 않게 막는다. 내용은 남기지 않는다.
+create table public.deleted_meetings (
+  id uuid not null,
+  user_id uuid not null references auth.users on delete cascade,
+  deleted_at timestamptz not null default now(),
+  primary key (user_id, id)
+);
+alter table public.deleted_meetings enable row level security;
+revoke all on table public.deleted_meetings from anon, authenticated;
+grant select on table public.deleted_meetings to authenticated;
+create policy "own deletions: read" on public.deleted_meetings for select to authenticated
+  using ((select auth.uid()) = user_id);
+
+create function public.meeting_before_write() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then
+    -- 이미 지운 기록이면 조용히 넣지 않는다.
+    if exists (select from public.deleted_meetings where id = new.id) then return null; end if;
+    return new;
+  end if;
+  -- 웹은 고친 시각을 보내지 않으므로 여기서 적는다. 앱이 보낸 시각은 그대로 둔다.
+  if new.updated_at = old.updated_at
+    and (new.title, new.kind, new.segments, new.speaker_names, new.summary)
+      is distinct from (old.title, old.kind, old.segments, old.speaker_names, old.summary) then
+    new.updated_at := greatest(date_trunc('milliseconds', now()), old.updated_at + interval '1 millisecond');
+  end if;
+  return new;
+end $$;
+create trigger meeting_before_write before insert or update on public.meetings
+  for each row execute function public.meeting_before_write();
+
+create function public.meeting_after_delete() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  -- 계정을 통째로 지울 때는 남기지 않는다.
+  insert into public.deleted_meetings (id, user_id)
+    select old.id, old.user_id where exists (select from auth.users where id = old.user_id)
+    on conflict do nothing;
+  return null;
+end $$;
+create trigger meeting_after_delete after delete on public.meetings
+  for each row execute function public.meeting_after_delete();
+
+revoke execute on function public.meeting_before_write(), public.meeting_after_delete() from public, anon, authenticated;
