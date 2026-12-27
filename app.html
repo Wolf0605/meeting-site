@@ -88,10 +88,12 @@
     <form method="dialog">
       <div>
         <h2>설정</h2>
-        <p class="muted">키는 이 브라우저에만 저장돼요. 다른 기기에서는 한 번 더 넣어야 하고, 로그아웃하면 지워져요.</p>
+        <p class="muted">키는 이 브라우저에 저장되고, 로그아웃하면 지워져요.</p>
       </div>
       <label>Soniox API 키 (받아쓰기) <input type="password" name="soniox" autocomplete="off"></label>
       <label>Claude API 키 (정리) <input type="password" name="claude" autocomplete="off"></label>
+      <label class="check">내 다른 기기에서도 API 키 쓰기 <input type="checkbox" name="shares"></label>
+      <p class="muted">켜면 키가 서버에 저장되고, 같은 계정으로 로그인한 폰, 맥, PC에 저절로 들어가요. 서버를 관리하는 운영자는 볼 수 있어요. 끄면 서버에서 지워져요.</p>
       <label>자주 쓰는 단어 (쉼표로 구분) <textarea name="terms" rows="3" placeholder="DGCC, HART, conductivity"></textarea></label>
       <label class="check">10분 동안 말소리가 없으면 녹음 끝내기 <input type="checkbox" name="autoStop"></label>
       <div class="row"><button value="cancel" formnovalidate>취소</button><button value="save" class="primary">저장</button></div>

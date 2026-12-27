@@ -81,6 +81,7 @@ function saveFile(blob, name) {
 const read = (name, fallback) => JSON.parse(localStorage.getItem(`${name}:${user.id}`)) ?? fallback;
 const write = (name, value) => localStorage.setItem(`${name}:${user.id}`, JSON.stringify(value));
 const settings = () => read("settings", { soniox: "", claude: "", autoStop: true });
+const sharesKeys = () => read("sharesKeys", false);
 const terms = () => user.user_metadata.terms ?? [];
 const setPending = (id, isPending) =>
   write("pending", [...read("pending", []).filter((other) => other !== id), ...(isPending ? [id] : [])]);
@@ -104,6 +105,7 @@ addEventListener("pageshow", () => ($("sign-in").disabled = false));
 $("sign-out").onclick = async () => {
   if (recording) return toast("녹음을 먼저 끝내 주세요.");
   localStorage.removeItem(`settings:${user.id}`);
+  localStorage.removeItem(`sharesKeys:${user.id}`);
   await store.signOut();
 };
 
@@ -119,6 +121,7 @@ store.onUserChange(async (next) => {
   $("app").hidden = !user;
   if (!user) return;
   $("email").textContent = user.email;
+  await syncKeys().catch(() => {}); // 키를 못 받아도 기록은 보여 준다. 1분 뒤 다시 받는다.
   renderRecorder();
   await refresh();
   await uploadLocal();
@@ -126,11 +129,26 @@ store.onUserChange(async (next) => {
 });
 
 // 다른 기기에서 바뀐 것을 창으로 돌아올 때, 그리고 열어 둔 동안 1분마다 가져온다.
-addEventListener("focus", () => user && refresh());
-setInterval(() => user && !document.hidden && refresh().catch(() => {}), 60_000);
+addEventListener("focus", () => user && Promise.all([refresh(), syncKeys()]));
+setInterval(() => user && !document.hidden && Promise.all([refresh(), syncKeys()]).catch(() => {}), 60_000);
 addEventListener("online", () => user && uploadLocal());
 
 // ---------- 설정 ----------
+
+/** 스위치를 켠 계정이면 다른 기기에서 넣은 키를 받는다. */
+async function syncKeys() {
+  const { id } = user;
+  const keys = await store.getKeys();
+  if (user?.id !== id) return; // 기다리는 사이에 로그아웃했다
+  write("sharesKeys", !!keys);
+  const current = settings();
+  const next = { ...current, soniox: keys?.soniox ?? current.soniox, claude: keys?.claude ?? current.claude };
+  if (next.soniox === current.soniox && next.claude === current.claude) return;
+  write("settings", next);
+  if (!recording) renderRecorder();
+  renderDetail();
+  read("pending", []).forEach(finishMeeting);
+}
 
 $("open-settings").onclick = async () => {
   const form = $("settings").querySelector("form");
@@ -138,12 +156,22 @@ $("open-settings").onclick = async () => {
   form.soniox.value = current.soniox;
   form.claude.value = current.claude;
   form.autoStop.checked = current.autoStop;
+  form.shares.checked = sharesKeys();
   form.terms.value = terms().join(", ");
   $("settings").returnValue = "";
   $("settings").showModal();
   await once($("settings"), "close");
   if ($("settings").returnValue !== "save") return;
-  write("settings", { soniox: form.soniox.value.trim(), claude: form.claude.value.trim(), autoStop: form.autoStop.checked });
+  const keys = { soniox: form.soniox.value.trim(), claude: form.claude.value.trim() };
+  if (form.shares.checked) {
+    // 처음 켤 때는 있는 키를 모두, 그 뒤에는 바꾼 것만 보낸다.
+    const isOn = sharesKeys();
+    const changes = Object.fromEntries(Object.entries(keys).filter(([name, key]) => key !== current[name] || (!isOn && key)));
+    if (!isOn) await store.shareKeys(user.id, changes);
+    else if (Object.keys(changes).length) await store.changeKeys(user.id, changes);
+  } else if (sharesKeys()) await store.removeKeys(user.id);
+  write("sharesKeys", form.shares.checked);
+  write("settings", { ...keys, autoStop: form.autoStop.checked });
   if (!recording) renderRecorder();
   renderDetail();
   user = await store.saveTerms(form.terms.value.split(/[,\n]/).map((term) => term.trim()).filter(Boolean));

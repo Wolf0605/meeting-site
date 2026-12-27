@@ -99,3 +99,16 @@ create trigger meeting_after_delete after delete on public.meetings
   for each row execute function public.meeting_after_delete();
 
 revoke execute on function public.meeting_before_write(), public.meeting_after_delete() from public, anon, authenticated;
+
+-- "내 다른 기기에서도 API 키 쓰기"를 켠 사람의 키. 줄이 있으면 켜진 것이고, 끄면 줄을 지운다.
+-- null은 아직 넣지 않은 키, 빈 글은 지운 키다. 한 번만 실행한다.
+create table public.api_keys (
+  user_id uuid primary key default auth.uid() references auth.users on delete cascade,
+  soniox text check (length(soniox) <= 500),
+  claude text check (length(claude) <= 500)
+);
+alter table public.api_keys enable row level security;
+revoke all on table public.api_keys from anon, authenticated;
+grant select, insert, update, delete on table public.api_keys to authenticated;
+create policy "own keys" on public.api_keys for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);

@@ -30,6 +30,13 @@ export async function signInProblem() {
 export const signOut = () => client.auth.signOut({ scope: "local" });
 export const saveTerms = async (terms) => unwrap(await client.auth.updateUser({ data: { terms } })).user;
 
+// "내 다른 기기에서도 API 키 쓰기"를 켠 사람의 키. 줄이 없으면 꺼진 것이고, 값이 null이면 아직 넣지 않은 키, 빈 글이면 지운 키다.
+const apiKeys = () => client.from("api_keys");
+export const getKeys = async () => unwrap(await apiKeys().select("soniox,claude").maybeSingle());
+export const shareKeys = async (userId, keys) => unwrap(await apiKeys().upsert({ user_id: userId, ...keys }, { onConflict: "user_id" }));
+export const changeKeys = async (userId, keys) => unwrap(await apiKeys().update(keys).eq("user_id", userId));
+export const removeKeys = async (userId) => unwrap(await apiKeys().delete().eq("user_id", userId));
+
 export const listMeetings = async () => unwrap(await meetings()
   .select("id,title,kind,started_at,duration_ms,status").order("started_at", { ascending: false }));
 /** 검색에 쓸 받아쓴 글과 정리 */
